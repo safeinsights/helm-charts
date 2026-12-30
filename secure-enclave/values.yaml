@@ -115,6 +115,23 @@ gcp:
   # (setup-app, the bootstrap hook) must be allowed egress to it on 443. Empty = not added.
   masterCidr: ""
 
+# -- This defines the values configured when deployed on Azure (AKS with network_policy=calico).
+# Mutually exclusive with aws.enabled and gcp.enabled. AKS ships the managed-csi storage class, so
+# set the persistence storageClassName values to it when persistence is enabled.
+azure:
+  # -- Sets if Azure configurations are enabled.
+  enabled: false
+  # -- Research-container data-path egress (AKS), as aws.researchEgressCidrs. Item shape:
+  # { cidr, port[, protocol] }. Example, an Azure SQL private endpoint:
+  #   - { cidr: "10.50.2.4/32", port: 1433 }
+  researchEgressCidrs: []
+  # -- AKS API server address. The kubernetes service DNATs to the API server's public IP and
+  # Calico enforces egress on the post-DNAT address, so setup-app and the bootstrap hook must be
+  # allowed egress to it on 443 (as gcp.masterCidr). Find it with
+  # kubectl get endpoints kubernetes -n default -o jsonpath='{.subsets[0].addresses[0].ip}'
+  # and give it as a /32. Empty = not added.
+  apiServerCidr: ""
+
 # -- Sets if the network policy restrictions are enforced.
 networkPolicy:
   # -- networkPolicy.enabled this enables or  disables the network policy
@@ -244,6 +261,17 @@ researchContainer:
   # -- Sets the research pod's time limit in seconds, passed to the Setup App as
   # RESEARCH_CONTAINER_TIMEOUT_SECONDS. Empty means no limit
   timeoutSeconds: ""
+  # -- Non-secret environment variables for every research container, such as a database host
+  # and name. Set on the Setup App and forwarded through RESEARCH_CONTAINER_ENV; they appear in
+  # each research Job spec, so do not put credentials here. Example:
+  #   MSSQL_HOST: myserver.database.windows.net
+  #   MSSQL_DATABASE: ceds_dw
+  env: {}
+  # -- Name of a Secret in the release namespace whose keys become every research container's
+  # environment, passed to the Setup App as RESEARCH_CONTAINER_SECRET. Use it for data-source
+  # credentials: the kubelet reads it, so the values reach neither the Job spec nor the Setup
+  # App. Create the Secret before installing. Empty means none
+  envSecret: ""
 
 # -- This is for setting Kubernetes Annotations to a Pod.
 # For more information checkout: https://kubernetes.io/docs/concepts/overview/working-with-objects/annotations/

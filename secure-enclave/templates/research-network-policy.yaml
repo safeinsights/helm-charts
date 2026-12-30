@@ -31,6 +31,20 @@ spec:
         ports:
           - {{ .Values.trustedOutputApp.service.targetPort }}
 
+    {{- if .Values.azure.enabled }}
+    # Azure: data-path egress for the research container, such as the Azure SQL private endpoint.
+    # Empty by default, so this emits nothing unless azure.researchEgressCidrs is populated.
+    {{- range .Values.azure.researchEgressCidrs }}
+    - action: Allow
+      protocol: {{ .protocol | default "TCP" }}
+      destination:
+        nets:
+          - {{ .cidr }}
+        ports:
+          - {{ .port }}
+    {{- end }}
+    {{- end }}
+
     {{- if .Values.aws.enabled }}
     # AWS: data-path egress for the research container. On EKS the research pod reads its data
     # sources directly (RDS/Postgres, Redshift, S3 via the gateway endpoint), each of which is a

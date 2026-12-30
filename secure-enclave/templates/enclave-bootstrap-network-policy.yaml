@@ -64,6 +64,16 @@ spec:
     {{- end }}
     # Private GKE control plane — the kubernetes service DNATs here and Calico evaluates the
     # post-DNAT address, so the service IP alone isn't enough on a private cluster.
+    {{- if and .Values.azure.enabled .Values.azure.apiServerCidr }}
+    # AKS API server (post-DNAT target of the kubernetes service), as gcp.masterCidr.
+    - action: Allow
+      protocol: TCP
+      destination:
+        nets:
+          - {{ .Values.azure.apiServerCidr }}
+        ports:
+          - 443
+    {{- end }}
     {{- if .Values.gcp.masterCidr }}
     - action: Allow
       protocol: TCP

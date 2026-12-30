@@ -131,8 +131,12 @@ Get allowed external endpoints from ConfigMap
 Validate enclave configuration 
 */}}
 {{- define "secure-enclave.validateConfiguration" -}}
-{{- if and .Values.aws.enabled .Values.gcp.enabled }}
-{{- fail "aws.enabled and gcp.enabled are mutually exclusive; enable only one cloud" }}
+{{- $clouds := 0 }}
+{{- range (list .Values.aws.enabled .Values.gcp.enabled (.Values.azure | default dict).enabled) }}
+{{- if . }}{{ $clouds = add1 $clouds }}{{ end }}
+{{- end }}
+{{- if gt $clouds 1 }}
+{{- fail "aws.enabled, gcp.enabled and azure.enabled are mutually exclusive; enable only one cloud" }}
 {{- end }}
 {{- if not .Values.managementApp }}
 {{- fail "managementApp section is required in values" }}
