@@ -115,6 +115,18 @@ The `Degraded` condition should be `False` and `Ready` should be `True`.
 
 For more details, refer to the [official Calico documentation](https://docs.tigera.io/calico/latest/getting-started/kubernetes/helm).
 
+#### AKS Cluster Setup
+
+On Azure Kubernetes Service, Calico comes with the cluster: create it with Calico network policy, and AKS runs the
+`calico-node` DaemonSet in `calico-system` itself. No Tigera Operator install is needed.
+
+```bash
+az aks create -g $RESOURCE_GROUP -n my-cluster \
+  --network-plugin azure --network-plugin-mode overlay --network-policy calico
+az aks get-credentials -g $RESOURCE_GROUP -n my-cluster
+kubectl get daemonset calico-node -n calico-system
+```
+
 ### Install Chart
 To install the chart, run:
 ``` bash
@@ -143,6 +155,27 @@ gcp:
     table: events
     # billingProject: my-billing # only if queries are billed to a different project
 ```
+
+On AKS, enable the `azure` section. The research container reaches its data source directly, so give it the
+source's address (for example an Azure SQL private endpoint), its non-secret settings, and a Secret with the
+credentials. Setup App reaches the Kubernetes API through the API server's public address, which Calico checks after
+the service address is translated, so that address must be allowed too:
+
+``` yaml
+azure:
+  enabled: true
+  apiServerCidr: 20.0.0.1/32 # kubectl get endpoints kubernetes -n default -o jsonpath='{.subsets[0].addresses[0].ip}'
+  researchEgressCidrs:
+    - { cidr: 10.50.2.4/32, port: 1433 } # Azure SQL private endpoint
+researchContainer:
+  env:
+    MSSQL_HOST: myserver.database.windows.net
+    MSSQL_DATABASE: enclave_data
+  envSecret: research-db # kubectl create secret generic research-db --from-literal=MSSQL_USER=... --from-literal=MSSQL_PASSWORD=...
+```
+
+`researchContainer.env` and `researchContainer.envSecret` work on any cloud. They need a Setup App image that supports
+`RESEARCH_CONTAINER_ENV` and `RESEARCH_CONTAINER_SECRET` in Kubernetes mode.
 
 ## Pre Deployment Requirements
 Before deploying the helm chart, we first need to have credentials from the [image repository](https://harbor.safeinsights.org/)
@@ -174,16 +207,21 @@ The following parameters can be configured using a `values.yaml` file. For more 
 
 | Key | Type | Default | Description |
 |-----|------|---------|-------------|
+| azure.apiServerCidr | string | `""` | AKS API server address (/32) that setup-app and the bootstrap hook may reach on 443. Empty = not added |
+| azure.enabled | bool | `false` | Sets if Azure (AKS) configurations are enabled. Mutually exclusive with aws.enabled and gcp.enabled |
+| azure.researchEgressCidrs | list | `[]` | Research-container data-path egress on AKS, items `{ cidr, port[, protocol] }` |
 | gcp.bigQuery.billingProject | string | `""` | Project billed for BigQuery queries. Passed to the Setup App as BQ_BILLING_PROJECT |
 | gcp.bigQuery.dataset | string | `""` | BigQuery dataset. Passed to the Setup App as BQ_DATASET |
 | gcp.bigQuery.project | string | `""` | Project holding the BigQuery dataset. Passed to the Setup App as BQ_PROJECT |
 | gcp.bigQuery.table | string | `""` | BigQuery table. Passed to the Setup App as BQ_TABLE |
-| gcp.enabled | bool | `false` | Sets if GCP (GKE + BigQuery) configurations are enabled. Mutually exclusive with aws.enabled |
+| gcp.enabled | bool | `false` | Sets if GCP (GKE + BigQuery) configurations are enabled. Mutually exclusive with aws.enabled and azure.enabled |
 | gcp.workloadIdentity.researchGsaEmail | string | `""` | GCP service-account email bound to the research ServiceAccount via Workload Identity. Required when gcp.enabled |
 | gcp.workloadIdentity.researchServiceAccountName | string | `"research-sa"` | K8s ServiceAccount the research jobs run under |
 | managementApp.endpoint | string | `"https://app.safeinsights.org"` | Sets the endpoint where the management app is available. |
 | managementApp.memberId | string | `nil` | Sets the id of the member deploying the enclave |
 | networkPolicy.enabled | bool | `true` | networkPolicy.enabled this enables or  disables the network policy |
+| researchContainer.env | object | `{}` | Non-secret environment variables for every research container, set on the Setup App and forwarded through RESEARCH_CONTAINER_ENV |
+| researchContainer.envSecret | string | `""` | Secret in the release namespace whose keys become every research container's environment, passed to the Setup App as RESEARCH_CONTAINER_SECRET |
 | researchContainer.resources | object | `{}` | Sets the research container resources, passed to the Setup App as RESEARCH_CONTAINER_RESOURCES. Empty leaves them to the cluster's defaults |
 | researchContainer.timeoutSeconds | string | `""` | Sets the research pod's time limit in seconds, passed to the Setup App as RESEARCH_CONTAINER_TIMEOUT_SECONDS. Empty means no limit |
 | setupApp.command | list | `["npx","tsx","src/scripts/poll.ts"]` | Sets the command to start the setup app container |
